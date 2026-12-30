@@ -1,2 +1,19 @@
-// Drizzle table definitions go here. After a change, run `npm run db:generate`.
-export {};
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+// After a change, run `npm run db:generate`.
+
+export const workers = sqliteTable("workers", {
+  id: integer("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role", { enum: ["admin", "storekeeper"] }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const sessions = sqliteTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  workerId: integer("worker_id")
+    .notNull()
+    .references(() => workers.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+});

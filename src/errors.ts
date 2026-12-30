@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler, Response } from "express";
 
-function sendError(
+export function sendError(
   res: Response,
   status: number,
   code: string,
@@ -14,6 +14,10 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+  if (isBodyParserError(error) && !res.headersSent) {
+    sendError(res, 400, "VALIDATION_ERROR", "Request body cannot be read");
+    return;
+  }
   console.error("Unexpected error:", error);
   if (res.headersSent) {
     // Too late for a JSON body: let Express close the connection.
@@ -22,3 +26,15 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   }
   sendError(res, 500, "INTERNAL_ERROR", "Internal server error");
 };
+
+/** Whether `express.json()` rejected the request body, e.g. malformed JSON. */
+function isBodyParserError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "type" in error &&
+    "status" in error &&
+    typeof error.status === "number" &&
+    error.status >= 400 &&
+    error.status < 500
+  );
+}

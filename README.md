@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it is a project skeleton: a server, a database and `GET /health`.
+Inventory API for a small shop. For now it has worker authentication and `GET /health`.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite (`better-sqlite3`).
 
@@ -20,33 +20,52 @@ Then open <http://localhost:3000/health>. It returns:
 - `200 {"status":"ok"}` when the server and the database work;
 - `503 {"status":"error"}` when the database does not respond. The cause is in the server log.
 
+## Authentication
+
+Only `GET /health` and `POST /auth/login` are available without authentication. Every other address requires a valid session and otherwise returns `401`.
+
+Create the first admin on the server:
+
+1. Copy `.env.example` to `.env` if you have not done so yet.
+2. Set `ADMIN_USERNAME` (3 to 32 Latin letters, digits, `.`, `_` and `-`) and `ADMIN_PASSWORD` (12 to 128 characters) in `.env`.
+3. Run `npm run admin:create`. It fails if an admin already exists.
+4. Remove both variables from `.env`. The server does not read them.
+
+`npm run admin:create` needs the development dependencies. Without them, run the compiled command: `node --env-file-if-exists=.env dist/create-admin.js`.
+
+To log in, send `{"username": "...", "password": "..."}` to `POST /auth/login`. The response sets the `session` cookie, which lasts seven days. For local work over HTTP, set `COOKIE_SECURE=false`: otherwise some clients do not send the cookie back.
+
 ## Configuration
 
 Settings come from environment variables. To change them locally, copy `.env.example` to `.env`.
 
-| Variable        | Default               | Meaning                    |
-| --------------- | --------------------- | -------------------------- |
-| `PORT`          | `3000`                | Port the server listens on |
-| `DATABASE_PATH` | `./data/inventory.db` | Path to the SQLite file    |
+| Variable         | Default               | Meaning                                                      |
+| ---------------- | --------------------- | ------------------------------------------------------------ |
+| `PORT`           | `3000`                | Port the server listens on                                   |
+| `DATABASE_PATH`  | `./data/inventory.db` | Path to the SQLite file                                      |
+| `COOKIE_SECURE`  | `true`                | `false` lets the session cookie travel over HTTP             |
+| `ADMIN_USERNAME` | none                  | Username of the first admin, only for `npm run admin:create` |
+| `ADMIN_PASSWORD` | none                  | Password of the first admin, only for `npm run admin:create` |
 
 ## Commands
 
-| Command               | What it does                                           |
-| --------------------- | ------------------------------------------------------ |
-| `npm run dev`         | Start the server and restart it on changes             |
-| `npm run build`       | Compile to `dist/`                                     |
-| `npm start`           | Run the compiled server                                |
-| `npm test`            | Run the tests                                          |
-| `npm run typecheck`   | Check types                                            |
-| `npm run check`       | Check lint rules and formatting                        |
-| `npm run format`      | Fix formatting and safe lint problems                  |
-| `npm run db:generate` | Generate a migration after changing `src/db/schema.ts` |
+| Command                | What it does                                           |
+| ---------------------- | ------------------------------------------------------ |
+| `npm run dev`          | Start the server and restart it on changes             |
+| `npm run build`        | Compile to `dist/`                                     |
+| `npm start`            | Run the compiled server                                |
+| `npm run admin:create` | Create the first admin                                 |
+| `npm test`             | Run the tests                                          |
+| `npm run typecheck`    | Check types                                            |
+| `npm run check`        | Check lint rules and formatting                        |
+| `npm run format`       | Fix formatting and safe lint problems                  |
+| `npm run db:generate`  | Generate a migration after changing `src/db/schema.ts` |
 
 The server applies pending migrations on startup, before it opens the port.
 
 ## Structure
 
-- `src/app.ts` creates the Express application; `src/server.ts` starts it.
+- `src/app.ts` creates the Express application; `src/server.ts` starts it; `src/create-admin.ts` creates the first admin.
 - `src/db/` holds the database connection and schema; `drizzle/` holds the migrations.
-- Each feature has its own directory, for example `src/health/`. Tests sit next to the code.
+- Each feature has its own directory, for example `src/auth/`. Tests sit next to the code.
 - `docs/adr/` records architectural decisions.

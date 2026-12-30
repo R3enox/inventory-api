@@ -6,7 +6,7 @@ import { closeServer } from "./shutdown.js";
 const config = loadConfig(process.env);
 const db = openDatabase(config.databasePath);
 
-const server = createApp(db).listen(config.port, (error) => {
+const server = createApp(db, config).listen(config.port, (error) => {
   if (error) {
     throw error;
   }
