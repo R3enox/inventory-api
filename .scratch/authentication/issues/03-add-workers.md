@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Log in and protect endpoints by default)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
