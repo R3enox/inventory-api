@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It does stock keeping: workers record receipts and write-offs of products and see the current stock and its history. For now it also has worker authentication, adding workers, adding and viewing products, and `GET /health`.
+Inventory API for a small shop. It does stock keeping: workers record receipts and write-offs of products and see the current stock and its history. For now it also has worker authentication, adding workers, managing and viewing products, and `GET /health`.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite (`better-sqlite3`).
 
@@ -41,11 +41,15 @@ To add a worker, an admin sends `{"username": "...", "password": "...", "role": 
 
 ## Products
 
-| Request             | Who may use it | What it does                             |
-| ------------------- | -------------- | ---------------------------------------- |
-| `GET /products`     | all workers    | Returns all products, sorted by SKU      |
-| `GET /products/:id` | all workers    | Returns one product, or `404`            |
-| `POST /products`    | admins         | Adds a product; a storekeeper gets `403` |
+| Request                | Who may use it | What it does                        |
+| ---------------------- | -------------- | ----------------------------------- |
+| `GET /products`        | all workers    | Returns all products, sorted by SKU |
+| `GET /products/:id`    | all workers    | Returns one product                 |
+| `POST /products`       | admins         | Adds a product                      |
+| `PATCH /products/:id`  | admins         | Changes a product                   |
+| `DELETE /products/:id` | admins         | Deletes a product without movements |
+
+A storekeeper gets `403` for the requests that only admins may use. The requests with an `:id` return `404` if there is no such product.
 
 To add a product, send `{"name": "Green tea", "sku": "tea-01", "unit": "g", "minimumStock": 500}`:
 
@@ -69,6 +73,10 @@ A product looks like this:
 ```
 
 `stock` is the sum of the product's receipts minus the sum of its write-offs. `needsReordering` is `true` when the stock is lower than the minimum stock. Without a minimum stock it is always `false`.
+
+To change a product, send any of `name`, `sku`, `unit` and `minimumStock`, at least one, for example `{"minimumStock": null}`. The rules are the same as for adding a product. Fields that you do not send stay the same, and `"minimumStock": null` removes the minimum stock. The response is the whole changed product. If the product has movements, its unit cannot change: the response is `409` and nothing is changed.
+
+To delete a product, send `DELETE /products/:id`. The response is `204` without a body. A product with movements cannot be deleted: the response is `409`.
 
 ## Movements
 
