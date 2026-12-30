@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Record movements and view history)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
