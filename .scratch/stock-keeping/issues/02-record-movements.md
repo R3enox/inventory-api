@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Add and view products)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
