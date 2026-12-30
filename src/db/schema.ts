@@ -17,3 +17,11 @@ export const sessions = sqliteTable("sessions", {
     .references(() => workers.id, { onDelete: "cascade" }),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const products = sqliteTable("products", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull(),
+  sku: text("sku").notNull().unique(),
+  unit: text("unit", { enum: ["pcs", "g", "ml"] }).notNull(),
+  minimumStock: integer("minimum_stock"),
+});

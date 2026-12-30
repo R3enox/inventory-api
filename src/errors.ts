@@ -13,9 +13,13 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
   sendError(res, 404, "NOT_FOUND", "Resource not found");
 };
 
-export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (isBodyParserError(error) && !res.headersSent) {
     sendError(res, 400, "VALIDATION_ERROR", "Request body cannot be read");
+    return;
+  }
+  if (isPathDecodingError(error) && !res.headersSent) {
+    notFoundHandler(req, res, next);
     return;
   }
   console.error("Unexpected error:", error);
@@ -37,4 +41,9 @@ function isBodyParserError(error: unknown): boolean {
     error.status >= 400 &&
     error.status < 500
   );
+}
+
+/** Whether Express could not decode a route parameter, e.g. `%zz`. */
+function isPathDecodingError(error: unknown): boolean {
+  return error instanceof URIError && "status" in error && error.status === 400;
 }

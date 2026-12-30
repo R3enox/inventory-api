@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has worker authentication, adding workers and `GET /health`.
+Inventory API for a small shop. For now it has worker authentication, adding workers, adding and viewing products, and `GET /health`.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite (`better-sqlite3`).
 
@@ -38,6 +38,37 @@ To log in, send `{"username": "...", "password": "..."}` to `POST /auth/login`. 
 To log out, send `POST /auth/logout` with the cookie. It ends only the current session; sessions on other devices keep working.
 
 To add a worker, an admin sends `{"username": "...", "password": "...", "role": "storekeeper"}` to `POST /workers`. The role is `storekeeper` or `admin`, and the username and password follow the same rules as for the first admin. The new worker can log in right away. A storekeeper gets `403`.
+
+## Products
+
+| Request             | Who may use it | What it does                             |
+| ------------------- | -------------- | ---------------------------------------- |
+| `GET /products`     | all workers    | Returns all products, sorted by SKU      |
+| `GET /products/:id` | all workers    | Returns one product, or `404`            |
+| `POST /products`    | admins         | Adds a product; a storekeeper gets `403` |
+
+To add a product, send `{"name": "Green tea", "sku": "tea-01", "unit": "g", "minimumStock": 500}`:
+
+- `name` has 1 to 200 characters. Spaces around it are removed.
+- `sku` has 1 to 64 Latin letters, digits, `.`, `_`, `-` and `/`. It is stored in uppercase. If it is taken, in any letter case, the response is `409`.
+- `unit` is `pcs`, `g` or `ml`.
+- `minimumStock` is a whole number from 1 to 1,000,000,000. It is optional and may be `null`.
+
+A product looks like this:
+
+```json
+{
+  "id": 1,
+  "name": "Green tea",
+  "sku": "TEA-01",
+  "unit": "g",
+  "minimumStock": 500,
+  "stock": 0,
+  "needsReordering": true
+}
+```
+
+`stock` is always `0` for now, because movements cannot be recorded yet. `needsReordering` is `true` when the stock is lower than the minimum stock. Without a minimum stock it is always `false`.
 
 ## Configuration
 
