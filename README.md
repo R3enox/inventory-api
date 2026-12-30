@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has worker authentication and `GET /health`.
+Inventory API for a small shop. For now it has worker authentication, adding workers and `GET /health`.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite (`better-sqlite3`).
 
@@ -36,6 +36,8 @@ Create the first admin on the server:
 To log in, send `{"username": "...", "password": "..."}` to `POST /auth/login`. The response sets the `session` cookie, which lasts seven days. For local work over HTTP, set `COOKIE_SECURE=false`: otherwise some clients do not send the cookie back.
 
 To log out, send `POST /auth/logout` with the cookie. It ends only the current session; sessions on other devices keep working.
+
+To add a worker, an admin sends `{"username": "...", "password": "...", "role": "storekeeper"}` to `POST /workers`. The role is `storekeeper` or `admin`, and the username and password follow the same rules as for the first admin. The new worker can log in right away. A storekeeper gets `403`.
 
 ## Configuration
 

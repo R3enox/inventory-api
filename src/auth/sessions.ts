@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, lte } from "drizzle-orm";
 import type { Database } from "../db/database.js";
-import { sessions } from "../db/schema.js";
+import { sessions, workers } from "../db/schema.js";
 
 export const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
+
+export type Role = typeof workers.$inferSelect.role;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -46,10 +48,12 @@ export function endSession(db: Database, token: string): void {
     .run();
 }
 
-export function isValidSession(db: Database, token: string): boolean {
+/** Returns the role of the worker with this token, if its session is valid. */
+export function findSessionRole(db: Database, token: string): Role | undefined {
   const session = db
-    .select()
+    .select({ role: workers.role })
     .from(sessions)
+    .innerJoin(workers, eq(sessions.workerId, workers.id))
     .where(
       and(
         eq(sessions.tokenHash, hashToken(token)),
@@ -57,5 +61,5 @@ export function isValidSession(db: Database, token: string): boolean {
       ),
     )
     .get();
-  return session !== undefined;
+  return session?.role;
 }

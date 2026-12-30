@@ -4,6 +4,7 @@ import { requireSession } from "./auth/require-session.js";
 import type { Database } from "./db/database.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { healthRoutes } from "./health/health.routes.js";
+import { workersRoutes } from "./workers/workers.routes.js";
 
 export function createApp(
   db: Database,
@@ -18,6 +19,7 @@ export function createApp(
   // Every route added below requires a valid session.
   app.use(requireSession(db));
   app.use(logoutRoutes(db, cookieSecure));
+  app.use(workersRoutes(db));
 
   // Must stay last: they handle whatever the routes above did not.
   app.use(notFoundHandler);
