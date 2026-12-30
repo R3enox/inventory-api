@@ -1,9 +1,10 @@
-import { asc, eq } from "drizzle-orm";
-import express, { type Response, Router } from "express";
+import { asc } from "drizzle-orm";
+import express, { Router } from "express";
 import { requireAdmin } from "../auth/require-session.js";
 import type { Database } from "../db/database.js";
 import { products } from "../db/schema.js";
-import { notFoundHandler, sendError } from "../errors.js";
+import { notFoundHandler, sendError, sendInvalid } from "../errors.js";
+import { parseId } from "../parse-id.js";
 import {
   isUnit,
   isValidName,
@@ -15,20 +16,24 @@ import {
   skuRule,
   unitRule,
 } from "./product-fields.js";
+import {
+  findProduct,
+  type ProductWithStock,
+  selectProducts,
+} from "./products-with-stock.js";
 
 /** Must be added after `requireSession`. */
 export function productsRoutes(db: Database): Router {
   const router = Router();
 
   router.get("/products", (_req, res) => {
-    const all = db.select().from(products).orderBy(asc(products.sku)).all();
+    const all = selectProducts(db).orderBy(asc(products.sku)).all();
     res.json(all.map(toProductResponse));
   });
 
   router.get("/products/:id", (req, res, next) => {
     const id = parseId(req.params.id);
-    const product =
-      id && db.select().from(products).where(eq(products.id, id)).get();
+    const product = id && findProduct(db, id);
     if (!product) {
       notFoundHandler(req, res, next);
       return;
@@ -72,28 +77,16 @@ export function productsRoutes(db: Database): Router {
       sendError(res, 409, "SKU_TAKEN", "This SKU is taken");
       return;
     }
-    res.status(201).json(toProductResponse(product));
+    res.status(201).json(toProductResponse({ ...product, stock: 0 }));
   });
 
   return router;
 }
 
-/** Returns `undefined` unless the id is a positive integer. */
-function parseId(id: string): number | undefined {
-  return /^[1-9][0-9]*$/.test(id) ? Number(id) : undefined;
-}
-
-function toProductResponse(product: typeof products.$inferSelect) {
-  // There are no movements yet, so the stock of every product is 0.
-  const stock = 0;
-  const { minimumStock } = product;
+function toProductResponse(product: ProductWithStock) {
+  const { stock, minimumStock } = product;
   return {
     ...product,
-    stock,
     needsReordering: minimumStock !== null && stock < minimumStock,
   };
-}
-
-function sendInvalid(res: Response, field: string, rule: string): void {
-  sendError(res, 400, "VALIDATION_ERROR", `Invalid ${field}: expected ${rule}`);
 }

@@ -9,6 +9,10 @@ export function sendError(
   res.status(status).json({ error: { code, message } });
 }
 
+export function sendInvalid(res: Response, field: string, rule: string): void {
+  sendError(res, 400, "VALIDATION_ERROR", `Invalid ${field}: expected ${rule}`);
+}
+
 export const notFoundHandler: RequestHandler = (_req, res) => {
   sendError(res, 404, "NOT_FOUND", "Resource not found");
 };

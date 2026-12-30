@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 // After a change, run `npm run db:generate`.
 
@@ -25,3 +25,22 @@ export const products = sqliteTable("products", {
   unit: text("unit", { enum: ["pcs", "g", "ml"] }).notNull(),
   minimumStock: integer("minimum_stock"),
 });
+
+/** Rows are never changed or deleted: see docs/adr/0003-immutable-movements.md. */
+export const movements = sqliteTable(
+  "movements",
+  {
+    id: integer("id").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+    type: text("type", { enum: ["receipt", "write_off"] }).notNull(),
+    quantity: integer("quantity").notNull(),
+    comment: text("comment"),
+    workerId: integer("worker_id")
+      .notNull()
+      .references(() => workers.id),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("movements_product_id_index").on(table.productId)],
+);

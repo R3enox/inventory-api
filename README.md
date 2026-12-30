@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has worker authentication, adding workers, adding and viewing products, and `GET /health`.
+Inventory API for a small shop. It does stock keeping: workers record receipts and write-offs of products and see the current stock and its history. For now it also has worker authentication, adding workers, adding and viewing products, and `GET /health`.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite (`better-sqlite3`).
 
@@ -68,7 +68,40 @@ A product looks like this:
 }
 ```
 
-`stock` is always `0` for now, because movements cannot be recorded yet. `needsReordering` is `true` when the stock is lower than the minimum stock. Without a minimum stock it is always `false`.
+`stock` is the sum of the product's receipts minus the sum of its write-offs. `needsReordering` is `true` when the stock is lower than the minimum stock. Without a minimum stock it is always `false`.
+
+## Movements
+
+A movement is a receipt, which adds to a product's stock, or a write-off, which removes from it. Recorded movements cannot be changed or deleted.
+
+| Request                        | Who may use it | What it does                                     |
+| ------------------------------ | -------------- | ------------------------------------------------ |
+| `GET /products/:id/movements`  | all workers    | Returns all movements of a product, newest first |
+| `POST /products/:id/movements` | all workers    | Records a movement of a product                  |
+
+Both return `404` if there is no such product.
+
+To record a movement, send `{"type": "receipt", "quantity": 10, "comment": "Delivery"}`:
+
+- `type` is `receipt` or `write_off`.
+- `quantity` is a whole number from 1 to 1,000,000,000, in the product's unit. If a write-off has a higher quantity than the stock, the response is `409` and nothing is recorded.
+- `comment` has 1 to 500 characters. Spaces around it are removed. It is optional and may be `null`.
+
+A movement looks like this:
+
+```json
+{
+  "id": 1,
+  "productId": 1,
+  "type": "receipt",
+  "quantity": 10,
+  "comment": "Delivery",
+  "worker": { "id": 1, "username": "olena" },
+  "createdAt": "2026-01-15T09:30:00.000Z"
+}
+```
+
+`worker` is the worker who recorded the movement. `createdAt` is in UTC.
 
 ## Configuration
 

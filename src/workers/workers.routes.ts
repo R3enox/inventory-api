@@ -1,9 +1,9 @@
-import express, { type Response, Router } from "express";
+import express, { Router } from "express";
 import { hashPassword } from "../auth/password.js";
 import { requireAdmin } from "../auth/require-session.js";
 import type { Database } from "../db/database.js";
 import { workers } from "../db/schema.js";
-import { sendError } from "../errors.js";
+import { sendError, sendInvalid } from "../errors.js";
 import {
   isValidPassword,
   isValidUsername,
@@ -56,8 +56,4 @@ export function workersRoutes(db: Database): Router {
   });
 
   return router;
-}
-
-function sendInvalid(res: Response, field: string, rule: string): void {
-  sendError(res, 400, "VALIDATION_ERROR", `Invalid ${field}: expected ${rule}`);
 }

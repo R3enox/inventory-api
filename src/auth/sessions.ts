@@ -48,10 +48,13 @@ export function endSession(db: Database, token: string): void {
     .run();
 }
 
-/** Returns the role of the worker with this token, if its session is valid. */
-export function findSessionRole(db: Database, token: string): Role | undefined {
-  const session = db
-    .select({ role: workers.role })
+/** Returns the worker with this token, if its session is valid. */
+export function findSessionWorker(
+  db: Database,
+  token: string,
+): { id: number; role: Role } | undefined {
+  return db
+    .select({ id: workers.id, role: workers.role })
     .from(sessions)
     .innerJoin(workers, eq(sessions.workerId, workers.id))
     .where(
@@ -61,5 +64,4 @@ export function findSessionRole(db: Database, token: string): Role | undefined {
       ),
     )
     .get();
-  return session?.role;
 }
