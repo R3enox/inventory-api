@@ -5,8 +5,12 @@ import { workers } from "../db/schema.js";
 import { sendError } from "../errors.js";
 import { normalizeUsername } from "../workers/credentials.js";
 import { verifyPassword } from "./password.js";
-import { readSessionCookie, setSessionCookie } from "./session-cookie.js";
-import { startSession } from "./sessions.js";
+import {
+  clearSessionCookie,
+  readSessionCookie,
+  setSessionCookie,
+} from "./session-cookie.js";
+import { endSession, startSession } from "./sessions.js";
 
 export function loginRoutes(db: Database, cookieSecure: boolean): Router {
   const router = Router();
@@ -45,6 +49,22 @@ export function loginRoutes(db: Database, cookieSecure: boolean): Router {
     const token = startSession(db, worker.id, readSessionCookie(req));
     setSessionCookie(res, token, cookieSecure);
     res.json({ id: worker.id, username: worker.username, role: worker.role });
+  });
+
+  return router;
+}
+
+/** Must be added after `requireSession`. */
+export function logoutRoutes(db: Database, cookieSecure: boolean): Router {
+  const router = Router();
+
+  router.post("/auth/logout", (req, res) => {
+    const token = readSessionCookie(req);
+    if (token) {
+      endSession(db, token);
+    }
+    clearSessionCookie(res, cookieSecure);
+    res.status(204).end();
   });
 
   return router;

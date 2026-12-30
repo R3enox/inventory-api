@@ -248,3 +248,60 @@ test("login deletes expired sessions and keeps the valid ones", async () => {
   expect(db.select().from(sessions).all()).toHaveLength(2);
   expect((await getUnknown(app, valid)).status).toBe(404);
 });
+
+function logOut(app: App, cookie = "") {
+  return request(app).post("/auth/logout").set("Cookie", cookie);
+}
+
+test("logout ends the session and clears the cookie", async () => {
+  const { app } = await setUp();
+  const cookie = sessionCookie(await logIn(app));
+
+  const response = await logOut(app, cookie);
+
+  expect(response.status).toBe(204);
+  expect(response.text).toBe("");
+  const setCookie = response.get("Set-Cookie") ?? [];
+  expect(setCookie).toHaveLength(1);
+  const [cleared, ...attributes] = (setCookie[0] ?? "").split("; ");
+  expect(cleared).toBe("session=");
+  expect(attributes).toEqual(
+    expect.arrayContaining([
+      "HttpOnly",
+      "Secure",
+      "SameSite=Strict",
+      "Path=/",
+      "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+    ]),
+  );
+  const afterLogout = await getUnknown(app, cookie);
+  expect(afterLogout.status).toBe(401);
+  expect(afterLogout.body).toEqual(unauthenticated);
+});
+
+test("logout without a valid session returns 401", async () => {
+  const { app } = await setUp();
+  const loggedOut = sessionCookie(await logIn(app));
+  await logOut(app, loggedOut);
+
+  for (const cookie of ["", loggedOut]) {
+    const response = await logOut(app, cookie);
+
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual(unauthenticated);
+  }
+});
+
+test("logout keeps the worker's sessions on other clients", async () => {
+  const { db, app } = await setUp();
+  const other = sessionCookie(await logIn(app));
+  const [otherSession] = db.select().from(sessions).all();
+  const current = sessionCookie(await logIn(app));
+
+  await logOut(app, current);
+
+  const response = await getUnknown(app, other);
+  expect(response.status).toBe(404);
+  expect(response.body.error.code).toBe("NOT_FOUND");
+  expect(db.select().from(sessions).all()).toEqual([otherSession]);
+});

@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+import type { CookieOptions, Request, Response } from "express";
 import { sessionLifetimeMs } from "./sessions.js";
 
 const cookieName = "session";
@@ -18,10 +18,15 @@ export function setSessionCookie(
   secure: boolean,
 ): void {
   res.cookie(cookieName, token, {
-    httpOnly: true,
-    secure,
-    sameSite: "strict",
-    path: "/",
+    ...cookieOptions(secure),
     maxAge: sessionLifetimeMs,
   });
+}
+
+export function clearSessionCookie(res: Response, secure: boolean): void {
+  res.clearCookie(cookieName, cookieOptions(secure));
+}
+
+function cookieOptions(secure: boolean): CookieOptions {
+  return { httpOnly: true, secure, sameSite: "strict", path: "/" };
 }

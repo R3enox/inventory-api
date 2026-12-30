@@ -40,6 +40,12 @@ export function startSession(
   return token;
 }
 
+export function endSession(db: Database, token: string): void {
+  db.delete(sessions)
+    .where(eq(sessions.tokenHash, hashToken(token)))
+    .run();
+}
+
 export function isValidSession(db: Database, token: string): boolean {
   const session = db
     .select()

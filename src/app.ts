@@ -1,5 +1,5 @@
 import express, { type Express } from "express";
-import { loginRoutes } from "./auth/auth.routes.js";
+import { loginRoutes, logoutRoutes } from "./auth/auth.routes.js";
 import { requireSession } from "./auth/require-session.js";
 import type { Database } from "./db/database.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
@@ -17,6 +17,7 @@ export function createApp(
 
   // Every route added below requires a valid session.
   app.use(requireSession(db));
+  app.use(logoutRoutes(db, cookieSecure));
 
   // Must stay last: they handle whatever the routes above did not.
   app.use(notFoundHandler);

@@ -35,6 +35,8 @@ Create the first admin on the server:
 
 To log in, send `{"username": "...", "password": "..."}` to `POST /auth/login`. The response sets the `session` cookie, which lasts seven days. For local work over HTTP, set `COOKIE_SECURE=false`: otherwise some clients do not send the cookie back.
 
+To log out, send `POST /auth/logout` with the cookie. It ends only the current session; sessions on other devices keep working.
+
 ## Configuration
 
 Settings come from environment variables. To change them locally, copy `.env.example` to `.env`.
