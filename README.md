@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It does stock keeping: workers record receipts and write-offs of products and see the current stock and its history. For now it also has worker authentication, adding workers, managing and viewing products, and `GET /health`.
+Inventory API for a small shop. It does stock keeping: workers record receipts and write-offs of products, reverse mistaken ones, and see the current stock and its history. For now it also has worker authentication, adding workers, managing and viewing products, and `GET /health`.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite (`better-sqlite3`).
 
@@ -80,14 +80,15 @@ To delete a product, send `DELETE /products/:id`. The response is `204` without 
 
 ## Movements
 
-A movement is a receipt, which adds to a product's stock, or a write-off, which removes from it. Recorded movements cannot be changed or deleted.
+A movement is a receipt, which adds to a product's stock, or a write-off, which removes from it. Recorded movements cannot be changed or deleted. A mistake is corrected with a reversal: an opposite movement of the same quantity. Both stay in the history.
 
 | Request                        | Who may use it | What it does                                     |
 | ------------------------------ | -------------- | ------------------------------------------------ |
 | `GET /products/:id/movements`  | all workers    | Returns all movements of a product, newest first |
 | `POST /products/:id/movements` | all workers    | Records a movement of a product                  |
+| `POST /movements/:id/reversal` | all workers    | Reverses a movement                              |
 
-Both return `404` if there is no such product.
+They return `404` if there is no such product or movement.
 
 To record a movement, send `{"type": "receipt", "quantity": 10, "comment": "Delivery"}`:
 
@@ -104,12 +105,17 @@ A movement looks like this:
   "type": "receipt",
   "quantity": 10,
   "comment": "Delivery",
+  "reversesId": null,
   "worker": { "id": 1, "username": "olena" },
   "createdAt": "2026-01-15T09:30:00.000Z"
 }
 ```
 
-`worker` is the worker who recorded the movement. `createdAt` is in UTC.
+`reversesId` is the id of the movement that this one reverses, or `null` for an ordinary movement. `worker` is the worker who recorded the movement. `createdAt` is in UTC.
+
+To reverse a mistaken movement, send `{"comment": "Wrong quantity"}` to `POST /movements/:id/reversal`. The comment is required and follows the same rules as above, but cannot be `null`. The response is the new movement: a write-off for a receipt, or a receipt for a write-off.
+
+Every movement, including a reversal, can be reversed only once: the second time the response is `409`. The response is also `409` when the receipt being reversed has a higher quantity than the stock. Reverse the mistaken write-offs first.
 
 ## Configuration
 

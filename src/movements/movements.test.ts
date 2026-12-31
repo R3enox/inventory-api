@@ -88,6 +88,7 @@ test("every worker records a movement under their own name", async () => {
       type: "receipt",
       quantity: 10,
       comment: "Delivery",
+      reversesId: null,
       worker: { id: expect.any(Number), username },
       createdAt: expect.stringMatching(
         /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
@@ -322,4 +323,237 @@ test.each([
     expect(response.body.error.message).toContain(`Invalid ${field}`);
   }
   expect((await history(app, admin, teaId)).body).toEqual([]);
+});
+
+function reverse(
+  app: App,
+  cookie: string,
+  movementId: number | string,
+  body: object = { comment: "Wrong quantity" },
+) {
+  return request(app)
+    .post(`/movements/${movementId}/reversal`)
+    .set("Cookie", cookie)
+    .send(body);
+}
+
+test.each([
+  ["receipt", "write_off"],
+  ["write_off", "receipt"],
+])("every worker reverses a %s of another worker", async (type, opposite) => {
+  const { app, admin, storekeeper, teaId, cupId } = await setUp();
+  await record(app, admin, cupId, { type: "receipt", quantity: 3 });
+  await record(app, admin, teaId, { type: "receipt", quantity: 20 });
+
+  for (const [author, reverser, username] of [
+    [storekeeper, admin, "olena"],
+    [admin, storekeeper, "taras"],
+  ] as const) {
+    const historyBefore = await history(app, admin, teaId);
+    const original = await record(app, author, teaId, {
+      type,
+      quantity: 10,
+      comment: "Delivery",
+    });
+
+    const response = await reverse(app, reverser, original.body.id, {
+      comment: " Wrong quantity ",
+      // Only the comment comes from the body.
+      type,
+      quantity: 1,
+      productId: cupId,
+      workerId: 999,
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({
+      id: expect.any(Number),
+      productId: teaId,
+      type: opposite,
+      quantity: 10,
+      comment: "Wrong quantity",
+      reversesId: original.body.id,
+      worker: { id: expect.any(Number), username },
+      createdAt: expect.stringMatching(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+      ),
+    });
+    expect(response.body.worker.id).not.toBe(original.body.worker.id);
+    expect((await get(app, admin, `/products/${teaId}`)).body.stock).toBe(20);
+    expect((await history(app, admin, teaId)).body).toEqual([
+      response.body,
+      original.body,
+      ...historyBefore.body,
+    ]);
+  }
+  expect((await get(app, admin, `/products/${cupId}`)).body.stock).toBe(3);
+});
+
+/** Records a receipt of 10 and a write-off of 8 and returns their ids. */
+async function recordReceiptAndWriteOff(
+  app: App,
+  cookie: string,
+  productId: number,
+) {
+  const receipt = await record(app, cookie, productId, {
+    type: "receipt",
+    quantity: 10,
+  });
+  const writeOff = await record(app, cookie, productId, {
+    type: "write_off",
+    quantity: 8,
+  });
+  return {
+    receiptId: receipt.body.id as number,
+    writeOffId: writeOff.body.id as number,
+  };
+}
+
+test("a receipt, a write-off and a reversal can each be reversed only once", async () => {
+  const { app, admin, storekeeper, teaId } = await setUp();
+  const { receiptId, writeOffId } = await recordReceiptAndWriteOff(
+    app,
+    admin,
+    teaId,
+  );
+  const ofWriteOff = await reverse(app, admin, writeOffId);
+  const ofReceipt = await reverse(app, admin, receiptId);
+  const ofReversal = await reverse(app, storekeeper, ofReceipt.body.id);
+  expect(ofWriteOff.status).toBe(201);
+  expect(ofReceipt.status).toBe(201);
+  expect(ofReversal.status).toBe(201);
+  expect(ofReversal.body).toMatchObject({
+    type: "receipt",
+    quantity: 10,
+    reversesId: ofReceipt.body.id,
+  });
+  // The stock is 1: too low to reverse the receipt even if it were allowed.
+  await record(app, admin, teaId, { type: "write_off", quantity: 9 });
+  const historyBefore = await history(app, admin, teaId);
+
+  for (const id of [receiptId, writeOffId, ofReceipt.body.id]) {
+    for (const cookie of [admin, storekeeper]) {
+      const response = await reverse(app, cookie, id);
+
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual({
+        error: {
+          code: "ALREADY_REVERSED",
+          message: "This movement has already been reversed",
+        },
+      });
+    }
+  }
+  // The body is checked before the earlier reversal.
+  expect((await reverse(app, admin, receiptId, {})).status).toBe(400);
+  expect((await get(app, admin, `/products/${teaId}`)).body.stock).toBe(1);
+  expect((await history(app, admin, teaId)).body).toEqual(historyBefore.body);
+});
+
+test("a reversal cannot make the stock negative", async () => {
+  const { app, admin, storekeeper, teaId, cupId } = await setUp();
+  // The stock of another product does not help.
+  await record(app, admin, cupId, { type: "receipt", quantity: 100 });
+  const { receiptId, writeOffId } = await recordReceiptAndWriteOff(
+    app,
+    admin,
+    teaId,
+  );
+  const historyBefore = await history(app, admin, teaId);
+
+  for (const cookie of [admin, storekeeper]) {
+    const response = await reverse(app, cookie, receiptId);
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: {
+        code: "INSUFFICIENT_STOCK",
+        message: "There is not enough stock for this reversal",
+      },
+    });
+  }
+  expect((await get(app, admin, `/products/${teaId}`)).body.stock).toBe(2);
+  expect((await history(app, admin, teaId)).body).toEqual(historyBefore.body);
+
+  expect((await reverse(app, admin, writeOffId)).status).toBe(201);
+  expect((await reverse(app, admin, receiptId)).status).toBe(201);
+  expect((await get(app, admin, `/products/${teaId}`)).body.stock).toBe(0);
+});
+
+test.each(["999", "0", "-1", "1.5", "1e0", "%201", "abc", "%zz"])(
+  "a reversal of the movement id %s returns 404",
+  async (id) => {
+    const { app, admin, storekeeper, teaId } = await setUp();
+    const original = await record(app, admin, teaId, receipt);
+    // An id that is read too loosely would find this movement.
+    expect(original.body.id).toBe(1);
+
+    for (const cookie of [admin, storekeeper]) {
+      const response = await reverse(app, cookie, id);
+
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({
+        error: { code: "NOT_FOUND", message: "Resource not found" },
+      });
+    }
+    expect((await history(app, admin, teaId)).body).toEqual([original.body]);
+  },
+);
+
+test("a request without a session cannot reverse a movement", async () => {
+  const { app, admin, teaId } = await setUp();
+  const original = await record(app, admin, teaId, receipt);
+
+  for (const response of [
+    await reverse(app, "", original.body.id),
+    // The session is checked before the body and the movement.
+    await reverse(app, "", 999, {}),
+  ]) {
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("UNAUTHENTICATED");
+  }
+  expect((await history(app, admin, teaId)).body).toEqual([original.body]);
+});
+
+test.each([
+  ["1 character", "D", "D"],
+  [
+    "500 characters and spaces around it",
+    ` ${"🍵".repeat(500)} `,
+    "🍵".repeat(500),
+  ],
+])("a reversal accepts a comment of %s", async (_case, comment, expected) => {
+  const { app, admin, teaId } = await setUp();
+  const original = await record(app, admin, teaId, receipt);
+
+  const response = await reverse(app, admin, original.body.id, { comment });
+
+  expect(response.status).toBe(201);
+  expect(response.body.comment).toBe(expected);
+});
+
+test.each([
+  ["no comment", {}],
+  ["the comment null", { comment: null }],
+  ["a non-string comment", { comment: 5 }],
+  ["an empty comment", { comment: "" }],
+  ["a comment of spaces", { comment: "   " }],
+  ["a long comment", { comment: "d".repeat(501) }],
+])("a reversal with %s returns 400", async (_case, body) => {
+  const { app, admin, teaId } = await setUp();
+  const original = await record(app, admin, teaId, receipt);
+
+  // The body is checked before the movement, so an unknown movement gives 400 too.
+  for (const id of [original.body.id, 999]) {
+    const response = await reverse(app, admin, id, body);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Invalid comment: expected 1 to 500 characters",
+      },
+    });
+  }
+  expect((await history(app, admin, teaId)).body).toEqual([original.body]);
 });

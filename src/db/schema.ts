@@ -1,4 +1,10 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 // After a change, run `npm run db:generate`.
 
@@ -37,6 +43,10 @@ export const movements = sqliteTable(
     type: text("type", { enum: ["receipt", "write_off"] }).notNull(),
     quantity: integer("quantity").notNull(),
     comment: text("comment"),
+    /** The movement that this one reverses. Unique, so it is reversed only once. */
+    reversesId: integer("reverses_id")
+      .unique()
+      .references((): AnySQLiteColumn => movements.id),
     workerId: integer("worker_id")
       .notNull()
       .references(() => workers.id),
